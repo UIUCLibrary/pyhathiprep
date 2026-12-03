@@ -117,10 +117,23 @@ def testWindowsPackage(arch, pythonVersion, packageType){
                     if (packages.size() == 0){
                         error 'No packages found to test'
                     }
-                    bat """python -m venv venv
-                           .\\venv\\Scripts\\pip install --disable-pip-version-check uv
-                           .\\venv\\Scripts\\uv python install cpython-${pythonVersion}
-                        """
+                    retry(MAX_RETRIES){
+                        try{
+                            bat """python -m venv venv
+                                   .\\venv\\Scripts\\pip install --disable-pip-version-check uv
+                                   .\\venv\\Scripts\\uv python install cpython-${pythonVersion}
+                                """
+                        } catch(e){
+                            cleanWs(
+                                deleteDirs: true,
+                                patterns: [
+                                    [pattern: 'venv/', type: 'INCLUDE'],
+                                    [pattern: '**/__pycache__/', type: 'INCLUDE'],
+                                ]
+                            )
+                            throw e
+                        }
+                    }
                     withEnv(["TOX_UV_PATH=${WORKSPACE}\\venv\\Scripts\\uv.exe"]){
                         try{
                             packages.each{
