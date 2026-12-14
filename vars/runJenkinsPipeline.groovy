@@ -631,35 +631,45 @@ def call(){
                                                      "Tox Environment: ${toxEnv}",
                                                      {
                                                          node('docker && windows'){
-                                                             retry(3){
-                                                                 try{
-                                                                     checkout scm
-                                                                     docker.image(env.DEFAULT_PYTHON_DOCKER_IMAGE ? env.DEFAULT_PYTHON_DOCKER_IMAGE: 'python')
-                                                                         .inside("\
-                                                                             --label=purpose=ci --label \"JOB_NAME=\$JOB_NAME\" --label \"absoluteUrl=${currentBuild.absoluteUrl}\" --label \"BUILD_NUMBER=${currentBuild.number}\" \
-                                                                             --mount type=volume,source=uv_python_cache_dir,target=${env.UV_PYTHON_CACHE_DIR} \
-                                                                             --mount type=volume,source=pipcache,target=${env.PIP_CACHE_DIR} \
-                                                                             --mount type=volume,source=uv_cache_dir,target=${env.UV_CACHE_DIR}\
-                                                                             "
-                                                                         ){
-                                                                         withEnv([
-                                                                            "TOX_UV_PATH=${WORKSPACE}\\venv\\Scripts\\uv.exe", 
-                                                                            "UV_CONFIG_FILE=${createWindowsUVConfig()}"
-                                                                         ]){
-                                                                             bat(label: 'Running Tox',
-                                                                                 script: """python -m venv venv
-                                                                                            venv\\Scripts\\pip install --disable-pip-version-check uv
-                                                                                            venv\\Scripts\\uv python install cpython-${version}
-                                                                                            venv\\Scripts\\uv run --only-group=tox-uv tox run -e ${toxEnv} --runner uv-venv-lock-runner
-                                                                                            rmdir /S /Q .tox
-                                                                                            rmdir /S /Q venv
-                                                                                         """
-                                                                             )
+                                                             try{
+                                                                 checkout scm
+                                                                 docker.image(env.DEFAULT_PYTHON_DOCKER_IMAGE ? env.DEFAULT_PYTHON_DOCKER_IMAGE: 'python')
+                                                                     .inside("\
+                                                                         --label=purpose=ci --label \"JOB_NAME=\$JOB_NAME\" --label \"absoluteUrl=${currentBuild.absoluteUrl}\" --label \"BUILD_NUMBER=${currentBuild.number}\" \
+                                                                         --mount type=volume,source=uv_python_cache_dir,target=${env.UV_PYTHON_CACHE_DIR} \
+                                                                         --mount type=volume,source=pipcache,target=${env.PIP_CACHE_DIR} \
+                                                                         --mount type=volume,source=uv_cache_dir,target=${env.UV_CACHE_DIR}\
+                                                                         "
+                                                                     ){
+                                                                     withEnv([
+                                                                        "TOX_UV_PATH=${WORKSPACE}\\venv\\Scripts\\uv.exe",
+                                                                        "UV_CONFIG_FILE=${createWindowsUVConfig()}"
+                                                                     ]){
+                                                                        def attempt = 0
+                                                                         retry(3){
+                                                                             attempt += 1
+                                                                             try{
+                                                                                 bat(label: 'Install uv',
+                                                                                     script: '''python -m venv venv
+                                                                                                venv\\Scripts\\pip install --disable-pip-version-check uv
+                                                                                                venv\\Scripts\\uv python update-shell
+                                                                                            '''
+                                                                                    )
+                                                                                 bat ".\\venv\\Scripts\\uv python find cpython-${version} --quiet 2>nul || .\\venv\\Scripts\\uv python install cpython-${version}"
+                                                                                 bat(label: 'Running Tox',
+                                                                                     script: "venv\\Scripts\\uv run --only-group=tox-uv tox run -e ${toxEnv} --runner uv-venv-lock-runner"
+                                                                                 )
+                                                                             } catch (e){
+                                                                                if(attempt < 3){
+                                                                                    sleep(5)
+                                                                                }
+                                                                                throw e
+                                                                             }
                                                                          }
                                                                      }
-                                                                 } finally{
-                                                                     bat "${tool(name: 'Default', type: 'git')} clean -dfx"
                                                                  }
+                                                             } finally{
+                                                                 bat "${tool(name: 'Default', type: 'git')} clean -dfx"
                                                              }
                                                          }
                                                      }
