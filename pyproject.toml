@@ -28,7 +28,7 @@ Download = "https://github.com/UIUCLibrary/pyhathiprep"
 [dependency-groups]
 test = ['pytest']
 type_checking = ["mypy", "lxml", "types-tzlocal<5.0", 'typing-extensions;python_version<"3.10"']
-docs = ["sphinx"]
+docs = ["sphinx; python_version>'3.12'"]
 lint = [
     "flake8",
     "bandit",
